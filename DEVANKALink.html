@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BRILink Bluetooth Print</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; display: flex; justify-content: center; padding: 10px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+        h2 { text-align: center; color: #00529C; margin-bottom: 5px; }
+        p.subtitle { text-align: center; font-size: 12px; color: #666; margin-bottom: 20px; }
+        .status-box { padding: 10px; border-radius: 8px; background: #f8f9fa; text-align: center; font-size: 13px; margin-bottom: 15px; border: 1px solid #ddd; }
+        label { display: block; margin-top: 10px; font-weight: bold; font-size: 12px; color: #333; }
+        input, select { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        .btn { width: 100%; padding: 14px; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin-top: 15px; font-size: 16px; }
+        .btn-connect { background: #28a745; }
+        .btn-print { background: #00529C; opacity: 0.5; }
+        .footer { text-align: center; font-size: 10px; color: #999; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Agen BRILink</h2>
+    <p class="subtitle">Aplikasi Cetak Struk Portable</p>
+    
+    <div id="status" class="status-box">Status: Printer Belum Terhubung</div>
+    
+    <button class="btn btn-connect" onclick="connectBT()">HUBUNGKAN PRINTER</button>
+
+    <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
+
+    <label>Jenis Transaksi</label>
+    <select id="jenis">
+        <option value="TRANSFER SESAMA BRI">TRANSFER SESAMA BRI</option>
+        <option value="TRANSFER BANK LAIN">TRANSFER BANK LAIN</option>
+        <option value="TARIK TUNAI">TARIK TUNAI</option>
+        <option value="SETOR TUNAI">SETOR TUNAI</option>
+        <option value="PEMBAYARAN BRIVA">PEMBAYARAN BRIVA</option>
+        <option value="TOP UP DANA/OVO">TOP UP SALDO DIGITAL</option>
+    </select>
+
+    <label>Nama Nasabah</label>
+    <input type="text" id="nama" placeholder="Contoh: AHMAD SUBAGJO">
+
+    <label>Nomor Rekening/Tujuan</label>
+    <input type="text" id="rekening" placeholder="0001xxxxxxxx">
+
+    <label>Jumlah (Rp)</label>
+    <input type="number" id="jumlah" placeholder="0">
+
+    <label>Biaya Admin (Rp)</label>
+    <input type="number" id="admin" value="5000">
+
+    <button id="btnCetak" class="btn btn-print" onclick="printBT()" disabled>CETAK STRUK SEKARANG</button>
+    
+    <div class="footer">Pastikan Bluetooth & Izin Lokasi HP Aktif</div>
+</div>
+
+<script>
+    let btDevice = null;
+    let btCharacteristic = null;
+
+    async function connectBT() {
+        const PRINTER_UUID = '000018f0-0000-1000-8000-00805f9b34fb';
+        try {
+            btDevice = await navigator.bluetooth.requestDevice({
+                filters: [{ services: [PRINTER_UUID] }],
+                optionalServices: [PRINTER_UUID]
+            });
+
+            const server = await btDevice.gatt.connect();
+            const service = await server.getPrimaryService(PRINTER_UUID);
+            btCharacteristic = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb');
+
+            document.getElementById('status').innerText = "TERHUBUNG: " + btDevice.name;
+            document.getElementById('status').style.color = "green";
+            document.getElementById('btnCetak').disabled = false;
+            document.getElementById('btnCetak').style.opacity = "1";
+        } catch (e) {
+            alert("Koneksi gagal atau dibatalkan");
+        }
+    }
+
+    async function printBT() {
+        if (!btCharacteristic) return;
+
+        const val = (id) => document.getElementById(id).value;
+        const total = parseInt(val('jumlah') || 0) + parseInt(val('admin') || 0);
+        const waktu = new Date().toLocaleString('id-ID');
+
+        let data = "\x1B\x61\x01" + "AGEN BRILINK\n" + "STRUK TRANSAKSI\n" +
+                   "--------------------------------\n\x1B\x61\x00" +
+                   "WAKTU : " + waktu + "\n" +
+                   "JENIS : " + val('jenis') + "\n" +
+                   "NAMA  : " + val('nama').toUpperCase() + "\n" +
+                   "TUJUAN: " + val('rekening') + "\n" +
+                   "--------------------------------\n" +
+                   "JUMLAH: Rp " + parseInt(val('jumlah')).toLocaleString() + "\n" +
+                   "ADMIN : Rp " + parseInt(val('admin')).toLocaleString() + "\n" +
+                   "--------------------------------\n" +
+                   "TOTAL : Rp " + total.toLocaleString() + "\n" +
+                   "--------------------------------\n\x1B\x61\x01" +
+                   "Simpan struk ini sebagai\nbukti yang sah.\n\n\n\n";
+
+        const encoder = new TextEncoder();
+        const chunks = encoder.encode(data);
+        for (let i = 0; i < chunks.length; i += 20) {
+            await btCharacteristic.writeValue(chunks.slice(i, i + 20));
+        }
+    }
+</script>
+</body>
+</html>
